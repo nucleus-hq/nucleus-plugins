@@ -8,16 +8,6 @@ import qs.modules.components
 import qs.services
 
 ColumnLayout {
-    StyledText {
-        text: "Customizable Bar - Plugin"
-        font.bold: true 
-        font.pixelSize: 20
-    }
-    StyledSwitchOption {
-        title: "Enabled"
-        description: "Enable or disable the customizable Bar"
-        prefField: "plugins.customizableBar.enabled"
-    }
 
     StyledText {
         text: "Bar Content"
@@ -114,49 +104,6 @@ ColumnLayout {
 
         }
 
-        // --- Bongo Cat ---
-        ColumnLayout {
-            StyledText {
-                text: "Bongo Cat"
-                font.pixelSize: 16
-                font.bold: true
-            }
-
-            StyledSwitchOption {
-                title: "Enabled"
-                description: "Enable Bongo Cat Module"
-                prefField: "plugins.customizableBar.modules.bongoCat.enabled"
-
-                RowLayout {
-                    Rectangle {
-                        width: 1
-                        Layout.fillHeight: true
-                        color: Appearance.m3colors.m3outline
-                    }
-
-                    Repeater {
-                        model: ['Left', 'Center', 'Right']
-
-                        delegate: StyledButton {
-                            property string posValue: modelData.toLowerCase()
-
-                            text: modelData
-                            implicitWidth: 80
-                            checked: Config.runtime.plugins.customizableBar.modules.bongoCat.position === posValue
-                            topLeftRadius: (modelData === "Left" || checked) ? Appearance.rounding.normal : Appearance.rounding.small
-                            bottomLeftRadius: (modelData === "Left" || checked) ? Appearance.rounding.normal : Appearance.rounding.small
-                            topRightRadius: (modelData === "Right" || checked) ? Appearance.rounding.normal : Appearance.rounding.small
-                            bottomRightRadius: (modelData === "Right" || checked) ? Appearance.rounding.normal : Appearance.rounding.small
-                            onClicked: Config.updateKey("plugins.customizableBar.modules.bongoCat.position", posValue)
-                        }
-
-                    }
-
-                }
-
-            }
-
-        }
 
         // --- Media ---
         ColumnLayout {

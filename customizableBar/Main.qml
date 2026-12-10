@@ -245,16 +245,6 @@ Scope {
                         }
                     }
 
-                    BongoCat {
-                        id: mBongoCat
-                        visible: Config.runtime.plugins.customizableBar.modules.bongoCat.enabled
-                        Binding {
-                            target: mBongoCat
-                            property: "parent"
-                            value: content.rowFor(Config.runtime.plugins.customizableBar.modules.bongoCat.position)
-                        }
-                    }
-
                     SystemUsageModule {
                         id: mSystemUsageModule
                         visible: Config.runtime.plugins.customizableBar.modules.systemUsage.enabled

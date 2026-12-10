@@ -6,7 +6,6 @@ QtObject {
     readonly property string pluginName: "customizableBar"
 
     readonly property var defaults: ({
-        enabled: true,
         modules: {
             statusIcons: {
                 enabled: true,
@@ -29,11 +28,6 @@ QtObject {
             },
 
             clock: {
-                enabled: true,
-                position: "right",
-            },
-
-            bongoCat: {
                 enabled: true,
                 position: "right",
             },

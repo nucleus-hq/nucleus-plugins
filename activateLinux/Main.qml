@@ -12,7 +12,6 @@ ShellRoot {
 		model: Quickshell.screens
 
 		PanelWindow {
-			visible: Config.runtime.plugins.activateLinux.enabled
 			id: w
 
 			property var modelData
