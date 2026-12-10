@@ -4,5 +4,5 @@ import qs.plugins
 import qs.modules.components
 
 ColumnLayout {
-    spacing: 15
+    spacing: 0
 }
