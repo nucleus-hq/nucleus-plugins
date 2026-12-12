@@ -1,156 +1,222 @@
-
 # Plugin Documentation
 
-This document will explain how to create your own plugin.
+How to write a plugin for nucleus-shell (v1.1+).
 
-## Plugin Structure
-* All the plugins are stored/installed at `~/.config/nucleus-shell/plugins`
-* Each plugin should consist of these five files: `Main.qml`, `PluginConfigData.qml`, `Settings.qml` and `manifest.json`
-* If any of these files are not present the plugin will not work or break.
+## Where plugins live
 
-## File Data
-**`Main.qml`**: This is the root file of the plugin all the files and other stuff should be iniatated in this file. You can also have other files and folders under a plugin.
+Plugins are installed in `~/.config/nucleus-shell/plugins/<id>/`. **The folder name is the plugin id**
+and must be used as the id everywhere (manifest, config keys, ...). Ids may only contain letters,
+digits, `.`, `_` and `-`, and must start with a letter or digit.
 
-**`Settings.qml`**: This is the file which has all the customizable options (for the settings app). Example File:
-```qml
-import QtQuick
-import QtQuick.Layouts
-import qs.plugins
-import qs.modules.widgets
+## Files
 
-ColumnLayout {
-    spacing: 15
-    StyledText {
-        text: "Example - Plugin"
-        font.pixelSize: 20
-        font.bold: true
-    }
+| File | Required | Purpose |
+| --- | --- | --- |
+| `Main.qml` | **yes** | Root of the plugin. Loaded while the plugin is enabled. |
+| `manifest.json` | recommended | Name, version, author, description. Without it the plugin still works, but is listed by its id and cannot be published to the store. |
+| `Settings.qml` | no | Shown on *Settings > Plugins* under the plugin while it is enabled. |
+| `PluginConfigData.qml` | no | Default values for the plugin's config. |
 
-    StyledSwitchOption {
-        title: "Enabled"
-        description: "Enable or disable the Example Plugin."
-        prefField: "plugins.example.enabled" // here "example" is the plugin id.
-    }
-}
-```
+A plugin without a `Main.qml` is listed but cannot be enabled.
 
-* Note that the pluginId should be the folderName of the plugin under `~/.config/nucleus-shell/plugins/<pluginName>`
-* Example: If the plugin folderName is `~/.config/nucleus-shell/plugins/examplePlugin` the id should also be examplePlugin everywhere else inOrder for it to work.
+## Lifecycle
 
-**`PluginConfigData.qml`**: This file stores all the configuration options for the plugin. Example File:
-```qml
-pragma Singleton
-import QtQuick
+* Installing a plugin **never runs it**. The user turns it on with the switch on *Settings > Plugins*.
+  The switch is stored at `plugins.<id>.enabled`; do not add your own "Enabled" option.
+* While a plugin is enabled its `Main.qml` is loaded (lazily, through a `LazyLoader`); disabling it
+  unloads it. Enabling/disabling one plugin does not affect the others.
+* Anything a plugin changed through `Contracts` (see below) is only restored when the shell is
+  reloaded (the Plugins page has a *Reload shell* button).
 
-QtObject {
-    readonly property string pluginName: "example" // Should be present at all times.
-    readonly property var defaults: ({ // All the properties should be stored here. Anything outside of it will not be recognized by the shell.
-        enabled: true
-    })
-}
-```
+## `manifest.json`
 
-* Note that the properties should be accessed like this: `Config.runtime.plugins.pluginId.property` under all the plugin files not as `PluginConfigData.defaults.enabled` (this will not work because it is only a placeholder not the actual stored json file which gets edited)
-
-**`manifest.json`**: This file stores all the additional information for the plugin. If this file is not present the plugin will not be validated by the shell. Example file:
 ```json
 {
   "id": "example",
   "name": "Example Plugin",
   "version": "0.1.0",
   "author": "unknown",
-  "description": "A example plugin",
-  "requires_nucleus": ">=1.2.3" # Examples: >0.2.1, >=0.4.0, =0.5.1
-}
-```
-## Initiating other files from the plugin directory
-Currently if you try to import or iniatiate a file like this in Main.qml or any other file you'll see a error like:
-```qml
-qrc:/Main.qml:XX:XX: File(The Other Initiated file) is not a type
-```
-to fix this problem you can add this into each file which initiates other types:
-```qml
-property string pluginPath: Directories.shellConfig + "/plugins/examplePlugin"
-
-Component.onCompleted: {
-    Qt.application.engine.addImportPath(pluginPath)
-}
-```
-but there is a chance that this might not work realiably also try using loaders with explicit file paths:
-```qml
-Loader {
-   source: Directories.shellConfig + "/plugins/example/File.qml"
+  "description": "An example plugin",
+  "requires_nucleus": ">=1.1.0"
 }
 ```
 
-## Overriding Shell's Modules
+JSON has no comments, so don't add any. `version` is compared as a plain string by the store
+(a different version than the installed one shows "Update available"). `requires_nucleus` is
+informational: it is shown in the store but not enforced.
 
-If you want to create plugins like: Better-PowerMenu, Better-Bar, etc., you can use the Contracts service to override modules.
+## `Main.qml`
 
-### Replacing a module with your own component
+Any Quickshell object (`Scope`, `PanelWindow`, ...). Everything the plugin does starts here.
 
 ```qml
 import QtQuick
 import Quickshell
-import qs.services  // For Contracts
+import qs.config
 
 Scope {
-    Component.onCompleted: {
-        // Replace the default bar with your own
-        Contracts.bar.override(Qt.resolvedUrl("./MyBar.qml"))
+    // read the plugin's settings like this (never from PluginConfigData):
+    readonly property bool compact: Config.runtime.plugins.example?.compact ?? false
+}
+```
+
+## `PluginConfigData.qml`
+
+Declares default settings. Both styles work (a `pragma Singleton` is allowed but not needed):
+
+```qml
+import QtQuick
+
+QtObject {
+    readonly property var defaults: ({
+        compact: false,
+        size: 3
+    })
+}
+```
+
+* Only what is inside `defaults` is recognised.
+* Defaults are merged into `plugins.<id>` **only for keys that are missing**, so user changes are
+  never overwritten. Add new keys in a later version and they appear automatically.
+* `enabled` is always forced to `false` for a new plugin, whatever `defaults` says.
+* Read values with `Config.runtime.plugins.<id>.<key>`, not from `PluginConfigData.defaults`
+  (that is only a template, not the stored config).
+
+## `Settings.qml`
+
+The options page for the plugin (shown while the plugin is enabled):
+
+```qml
+import QtQuick
+import QtQuick.Layouts
+import qs.config
+import qs.modules.components
+
+ColumnLayout {
+    spacing: 15
+
+    StyledText {
+        text: "Example Plugin"
+        font.pixelSize: 20
+        font.bold: true
+    }
+
+    StyledSwitchOption {
+        title: "Compact mode"
+        description: "Use a smaller layout."
+        prefField: "plugins.example.compact"   // "example" = the plugin id
     }
 }
 ```
 
-### Disabling a module entirely
+To change a value from code use `Config.updateKey(["plugins", "example", "compact"], true)`.
+The array form is safe for any key; the dotted string form (`"plugins.example.compact"`) is too,
+as long as no part contains a dot.
+
+> Don't keep a reference to `Config.runtime.plugins.<id>` in a variable. The object is replaced
+> whenever a value changes. Read `Config.runtime.plugins.<id>.<key>` inside the binding instead.
+
+## Using other files of your plugin
+
+`Main.qml` is loaded from its real path, so sibling `.qml` files in the plugin folder can normally
+be used as types directly (`MyWidget {}`). If a file is reported as "not a type", load it by URL
+instead, which always works:
 
 ```qml
-Component.onCompleted: {
-    Contracts.bar.disable()
+Loader {
+    source: Qt.resolvedUrl("MyWidget.qml")
 }
 ```
 
-### Overriding conditionally based on plugin config
+## Replacing shell modules (`Contracts`)
+
+Plugins such as a custom bar or power menu can replace a built-in module through `Contracts`
+(`import qs.services`). Every module has a slot:
+
+| Slot | Module |
+| --- | --- |
+| `Contracts.bar` | Bar |
+| `Contracts.powerMenu` | Power menu |
+| `Contracts.launcher` | Launcher |
+| `Contracts.overlays` | Overlays |
+| `Contracts.sidebarLeft` / `Contracts.sidebarRight` | Sidebars |
+| `Contracts.lockScreen` | Lock screen |
+| `Contracts.notifications` | Notifications |
+| `Contracts.background` | Wallpaper / desktop clock |
+| `Contracts.dock` | Dock |
+
+Settings, IPC and Globals cannot be overridden.
 
 ```qml
-Component.onCompleted: {
-    if (Config.runtime.plugins.examplePlugin?.enabled !== true)
-        return
-    Contracts.bar.override(Qt.resolvedUrl("./MyBar.qml"))
+import Quickshell
+import qs.services
+
+Scope {
+    Component.onCompleted: {
+        Contracts.bar.override(Qt.resolvedUrl("MyBar.qml"))   // use my bar instead
+        // Contracts.dock.disable()                           // or: don't load a dock at all
+    }
 }
 ```
 
-### All overridable slots
+| Member | |
+| --- | --- |
+| `override(url)` | Load `url` instead of the built-in module |
+| `disable()` / `enable()` | Stop / resume loading the module |
+| `reset()` | Back to the built-in module and enabled |
+| `overridden`, `disabled` | Current state (read-only) |
+| `source`, `active` | What is loaded right now (read-only: use the functions above) |
+| `Contracts.resetAll()` | `reset()` on every slot |
+
+Because `Main.qml` is only loaded while the plugin is enabled, you don't need to check the plugin's
+own `enabled` flag before overriding.
+
+### Per-monitor settings in a custom bar or background
+
+Don't read `Config.runtime.bar` / `Config.runtime.monitors` directly. Use the resolver, which
+applies per-monitor overrides (when the user enabled them) and always returns every field:
 
 ```qml
-Contracts.bar.override(Qt.resolvedUrl("./MyBar.qml"))
-Contracts.powerMenu.override(Qt.resolvedUrl("./MyPowerMenu.qml"))
-Contracts.launcher.override(Qt.resolvedUrl("./MyLauncher.qml"))
-Contracts.overlays.override(Qt.resolvedUrl("./MyOverlays.qml"))
-Contracts.sidebarLeft.override(Qt.resolvedUrl("./MySidebarLeft.qml"))
-Contracts.sidebarRight.override(Qt.resolvedUrl("./MySidebarRight.qml"))
-Contracts.lockScreen.override(Qt.resolvedUrl("./MyLockScreen.qml"))
-Contracts.notifications.override(Qt.resolvedUrl("./MyNotifications.qml"))
-Contracts.background.override(Qt.resolvedUrl("./MyBackground.qml"))
-Contracts.dock.override(Qt.resolvedUrl("./MyDock.qml"))
-// Overriding Settings, IPC, or Globals is not allowed
+ConfigResolver.bar(screen.name).position     // "top" | "bottom" | "left" | "right"
+ConfigResolver.wallpaper(screen.name)        // file:// url of the wallpaper for that monitor
 ```
 
-### Checking override state
+## Keeping a plugin cheap
 
-You can read the state of any slot at any time:
+The shell stays idle when nothing is on screen; plugins should too.
 
-```qml
-console.log(Contracts.bar.overridden)  // true if overridden by a plugin
-console.log(Contracts.bar.disabled)    // true if disabled
-console.log(Contracts.bar.source)      // the currently active URL
+* Don't run timers or processes while your UI is hidden. If your plugin shows live system data,
+  request it only while visible:
+
+  ```qml
+  import qs.services
+  Demand { target: SystemDetails; active: myWindow.visible }
+  ```
+  `Demand` works with any service that has `acquire()` / `release()` (`SystemDetails`, `Time` for
+  per-second ticks, `Zenith`).
+* Put heavy UI in a `LazyLoader` / `Loader` with `active:` tied to when it is needed.
+* Prefer events (`Process` + `SplitParser` on a `--monitor`/`subscribe` command, `FileView` with
+  `watchChanges`) over polling.
+
+## Distributing a plugin
+
+The store lists every folder in the plugin repository that contains a `manifest.json`
+(`<id>/manifest.json`, `<id>/Main.qml`, ...). To publish, fork the plugin repository, add your
+folder and open a pull request. Plugin ids must be unique within a repository.
+
+To try your own repository or a local clone before publishing:
+
+```sh
+NUCLEUS_PLUGIN_REPO=/path/or/url/to/your/repo.git quickshell -c nucleus-shell
 ```
 
+(`NUCLEUS_PLUGIN_DIR` changes where plugins are installed, `NUCLEUS_PLUGIN_CACHE` where the store
+repo is cloned.)
 
-## Plugin Distribution
-To distribute your plugin under the shell's database(this repo or other repos).
+## Changes from v1.0.x
 
-* Fork this repository and push your plugin to the forked repo. Once you think that your plugin is complete make a PR and wait for your PR to get merged.
-
-* Other custom plugin repo's can be created by the community containing other plugins. If the repository is good enough and has multiple cool plugins it will be added in the plugin fetch utility as a [community] repository. Also note that the repo's should not contain multiple plugins with the same id. If present the repository to have being fetched before with the same pluginId
-will override other plugins.
+* `Contracts.<slot>.source` and `.active` are read-only; use `override()`, `disable()`, `enable()`, `reset()`.
+* A plugin no longer enables itself through `enabled: true` in its defaults.
+* `PluginLoader`, `PluginParser` and `PluginSettingsLoader` no longer exist
+  (replaced by `PluginManager`, `PluginStore`, `PluginHost`).
+* Config updates replace objects instead of mutating them; don't cache `Config.runtime.plugins.<id>`.
